@@ -148,8 +148,6 @@ export interface AntigravityAPI {
   openConversation: (sessionId: string) => Promise<ResultadoApertura>;
   createKI: (data: { titulo: string; resumen: string; contenido: string }) => Promise<ResultadoApertura>;
   deleteKI: (kiId: string) => Promise<ResultadoApertura>;
-  getKiAutoMode: () => Promise<boolean>;
-  setKiAutoMode: (auto: boolean) => Promise<boolean>;
   getServers: () => Promise<ServerConfig[]>;
   saveServer: (server: ServerConfig) => Promise<{ exito: boolean; mensaje: string }>;
   deleteServer: (serverId: string) => Promise<{ exito: boolean; mensaje: string }>;
@@ -158,6 +156,11 @@ export interface AntigravityAPI {
   saveApi: (api: ApiConfig) => Promise<{ exito: boolean; mensaje: string }>;
   deleteApi: (apiId: string) => Promise<{ exito: boolean; mensaje: string }>;
   syncApis: () => Promise<ApiConfig[]>;
+  saveSecret: (payload: { id: string; name: string; key: string }) => Promise<{
+    ok: boolean; id?: string; nombre?: string; mask?: string;
+    estado?: 'nueva' | 'sustituida' | 'ya-estaba' | 'aparte'; error?: string;
+  }>;
+  copySecret: (id: string) => Promise<{ ok: boolean }>;
   // Mantenimiento profundo
   getMaintenanceInfo: () => Promise<MaintenanceInfo>;
   listExtensions: () => Promise<{ total: number; esenciales: number; innecesarias: number; extensiones: { id: string; version: string; esencial: boolean; tamaño: string; tamañoBytes: number }[] }>;

@@ -14,6 +14,7 @@ import type {
     
     // Core Functions
     refreshAll: () => Promise<void>;
+    refreshServersApis: () => Promise<void>;
     
     // UI Helpers (we will just let the components destructure everything from generic any for now to speed up the massive refactor)
     [key: string]: any;

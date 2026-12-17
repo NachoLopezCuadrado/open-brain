@@ -40,6 +40,9 @@ export type SecretVerdict =
  * Solo estas reglas asignan un **id canónico** (ver nota en `detectSecret`).
  */
 const RULES: Array<{ re: RegExp; provider: string; id: string }> = [
+  // Varias líneas: va la primera para no guardar solo un trozo de la clave.
+  { re: /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]+?-----END [A-Z ]*PRIVATE KEY-----/, provider: 'Clave privada', id: 'clave-privada' },
+  { re: /dckr_(?:pat|oat)_[A-Za-z0-9_-]{16,}/,          provider: 'Docker',        id: 'docker' },
   { re: /sk-or-v1-[A-Za-z0-9]{16,}/,                   provider: 'OpenRouter',    id: 'openrouter' },
   { re: /sk-ant-[A-Za-z0-9_-]{16,}/,                   provider: 'Anthropic',     id: 'anthropic' },
   { re: /sk-proj-[A-Za-z0-9_-]{16,}/,                  provider: 'OpenAI',        id: 'openai' },
@@ -86,7 +89,15 @@ const NAME_HINTS: Array<[RegExp, string]> = [
   [/data\s*impulse/i, 'DataImpulse'], [/tavily/i, 'Tavily'],
   [/fal\.?\s*ai/i, 'fal.ai'], [/kling/i, 'Kling'], [/luma/i, 'Luma'],
   [/suno/i, 'Suno'], [/topaz/i, 'Topaz'], [/midjourney/i, 'Midjourney'],
+  [/docker/i, 'Docker'],
 ];
+
+/** «guarda la clave de Railway: …» → «Railway». Solo etiqueta: nunca decide el id canónico. */
+function namedProvider(text: string, value: string): string | null {
+  const m = text.match(new RegExp('(?:' + CREDENTIAL.source + String.raw`)\s+(?:de|del|para|for)\s+(?<name>[^:=\n]{2,40}?)\s*[:=]`, 'iu'));
+  const name = m?.groups?.name?.replace(/^(?:el|la|los|las|mi)\s+/i, '').trim();
+  return name && !value.includes(name) && !name.includes(value) ? name : null;
+}
 
 /** Enmascara igual que `maskString` del proceso main: 4 primeros … 4 últimos. */
 export function maskSecret(v: string): string {
@@ -195,8 +206,9 @@ export function classify(text: string): SecretVerdict {
     const value = candidate || forcedCandidate(t);
     if (value) {
       const hint = NAME_HINTS.find(([re]) => re.test(t));
-      const provider = hint ? hint[1] : 'Credencial';
-      const slug = provider.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      const provider = hint ? hint[1] : (namedProvider(t, value) || 'Credencial');
+      const slug = provider.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'credencial';
       return {
         kind: 'certain',
         secret: { value, provider, id: `${slug}-${Date.now()}`, masked: maskSecret(value) },

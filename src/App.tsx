@@ -123,7 +123,7 @@ export default function App() {
     newKiSummary, setNewKiSummary,
     newKiContent, setNewKiContent,
     isCreatingKi, setIsCreatingKi,
-    refreshAll,
+    refreshAll, refreshServersApis,
     servers, setServers,
     apis, setApis,
     serverStatuses,

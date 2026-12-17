@@ -1,6 +1,7 @@
-import { app, BrowserWindow, Menu, ipcMain, shell, nativeImage, Tray, Notification, dialog } from 'electron';
+import { app, BrowserWindow, Menu, ipcMain, shell, nativeImage, Tray, Notification, dialog, clipboard } from 'electron';
 import * as secureStore from './main/secure-store.mjs';
 import * as configStore from './main/config-store.mjs';
+import { guardarCredencial } from './main/guardar-credencial.mjs';
 import * as openrouter from './lib/openrouter-chat.mjs';
 import * as kiStore from './lib/ki-store.mjs';
 import * as ragOrchestrator from './lib/rag/orchestrator.mjs';
@@ -12,7 +13,7 @@ import * as docParse from './lib/ingest/doc-parse.mjs';
 import * as path from 'path';
 import * as fs from 'fs';
 import { fileURLToPath } from 'url';
-import { execSync, exec, execFile } from 'child_process';
+import { execSync, exec } from 'child_process';
 import { promisify } from 'util';
 
 // Lock the app identity immediately
@@ -1591,7 +1592,8 @@ ipcMain.handle('ag:delete-api', async (_event, apiId) => {
   try {
     let apis = readApis();
     apis = apis.filter(a => a.id !== apiId);
-    writeApis(apis);
+    if (!writeApis(apis)) return { exito: false, mensaje: 'No se pudo escribir apis.json' };
+    secureStore.deleteSecret(apiId); // sin esto la clave seguía cifrada en secrets.enc
     return { exito: true, mensaje: 'API eliminada' };
   } catch (err) { return { exito: false, mensaje: err.message }; }
 });
@@ -1669,16 +1671,31 @@ ipcMain.handle('ag:save-config', (_e, partial) => configStore.saveConfig(partial
 // Devuelve la key en claro SOLO bajo click explícito del usuario (para editarla en Ajustes).
 ipcMain.handle('ag:reveal-config-key', () => ({ apiKey: secureStore.getSecret('openrouter') || '' }));
 
-ipcMain.handle('ag:set-api-key', (_e, payload) => {
+ipcMain.handle('ag:set-api-key', async (_e, payload) => {
   const { id, key } = payload || {};
   if (!id || !key) return { ok: false, error: 'MISSING' };
-  const ok = secureStore.setSecret(id, key);
+  const ok = await secureStore.setSecretAsync(id, key);
   try {
     const apis = readApis();
     const a = apis.find(x => x.id === id);
-    if (a) { a.apiKey = ''; a.hasKey = true; a.keyMask = secureStore.maskString(key); writeApis(apis); }
+    // No se toca apiKey: setSecretAsync ya la ha publicado para las demás apps locales.
+    if (ok && a) { a.hasKey = true; a.keyMask = secureStore.maskString(key); writeApis(apis); }
   } catch { /* best-effort */ }
   return { ok, mask: secureStore.maskString(key) };
+});
+
+// Credencial pegada en el chat. Ni la clave ni el mensaje original se registran en el log.
+ipcMain.handle('ag:save-secret', async (_e, payload) => {
+  try { return await guardarCredencial(payload, { store: secureStore, leerApis: readApis, escribirApis: writeApis }); }
+  catch (err) { console.error('[Claves] Error al guardar:', err?.code || err?.name); return { ok: false, error: 'INTERNAL' }; }
+});
+
+// Copia una clave al portapapeles bajo click explícito. El valor no pasa por el renderer.
+ipcMain.handle('ag:copy-secret', (_e, id) => {
+  const key = typeof id === 'string' ? secureStore.getSecret(id) : null;
+  if (!key) return { ok: false };
+  clipboard.writeText(key);
+  return { ok: true };
 });
 
 ipcMain.handle('ag:has-api-key', (_e, id) => ({ has: secureStore.hasSecret(id), mask: secureStore.maskOf(id) }));
@@ -2661,84 +2678,6 @@ ipcMain.handle('ag:force-check-servers', async () => {
 });
 
 /* ════════════════════════════════════════════════════════════════
-   KI DAEMON (Auto-Extractor)
-   ════════════════════════════════════════════════════════════════ */
-// We use a config file to persist state
-const KI_DAEMON_CONFIG = path.join(AG_BASE, 'ki-daemon-config.json');
-let isKiAutoMode = true;
-try {
-  if (fs.existsSync(KI_DAEMON_CONFIG)) {
-    const data = JSON.parse(fs.readFileSync(KI_DAEMON_CONFIG, 'utf-8'));
-    if (typeof data.autoMode === 'boolean') isKiAutoMode = data.autoMode;
-  }
-} catch { /* sin efecto */ }
-
-let kiDaemonInterval = null;
-let kiDaemonFailCount = 0;
-let kiDaemonRunning = false;
-
-function scheduleKiDaemon() {
-  // Backoff exponencial: 5m base, x2 por fallo consecutivo, max 2h
-  const backoffMin = Math.min(5 * Math.pow(2, kiDaemonFailCount), 120);
-  if (kiDaemonInterval) clearTimeout(kiDaemonInterval); // nunca 2 cadenas vivas
-  kiDaemonInterval = setTimeout(runKiDaemon, backoffMin * 60 * 1000);
-}
-
-function runKiDaemon() {
-  if (!isKiAutoMode) { scheduleKiDaemon(); return; }
-  if (kiDaemonRunning) { scheduleKiDaemon(); return; } // no solapar runs
-  try {
-    const scriptPath = path.join(__dirname, 'scripts', 'ki-daemon.mjs');
-    if (!fs.existsSync(scriptPath)) {
-      // No spamear el log: 1 línea por cambio de estado
-      if (kiDaemonFailCount === 0) debugLog('[KI Daemon] script no encontrado (empaquetado sin scripts/), backoff 2h');
-      kiDaemonFailCount = Math.max(kiDaemonFailCount, 24); // cap backoff a 2h
-      scheduleKiDaemon();
-      return;
-    }
-    kiDaemonRunning = true;
-    // Con el propio binario de la app en modo Node (29-nov-2026): «node» no está en el PATH de una
-    // app lanzada desde el Dock y, aunque estuviera, no sabe leer un script de dentro del asar.
-    execFile(process.execPath, [scriptPath], { timeout: 4 * 60 * 1000, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } }, (error, stdout) => {
-      kiDaemonRunning = false;
-      if (error) {
-        kiDaemonFailCount++;
-        debugLog(`[KI Daemon] Error (fallo #${kiDaemonFailCount}): ${String(error.message).slice(0, 200)}`);
-      } else {
-        if (kiDaemonFailCount > 0) debugLog(`[KI Daemon] recuperado tras ${kiDaemonFailCount} fallos`);
-        kiDaemonFailCount = 0;
-        if (stdout && stdout.trim().length > 0) {
-          debugLog(`[KI Daemon] ${stdout.trim()}`);
-        }
-      }
-      scheduleKiDaemon();
-    });
-  } catch (err) {
-    kiDaemonRunning = false;
-    kiDaemonFailCount++;
-    debugLog(`[KI Daemon] Spawn exception: ${err.message}`);
-    scheduleKiDaemon();
-  }
-}
-
-// Primer run 15s tras arranque; los siguientes vía backoff
-kiDaemonInterval = setTimeout(runKiDaemon, 15000);
-
-ipcMain.handle('ag:get-ki-auto-mode', () => {
-  return isKiAutoMode;
-});
-
-ipcMain.handle('ag:set-ki-auto-mode', (event, auto) => {
-  isKiAutoMode = auto;
-  fs.writeFileSync(KI_DAEMON_CONFIG, JSON.stringify({ autoMode: auto }), 'utf-8');
-  debugLog(`KI Daemon auto mode set to: ${auto}`);
-  if (auto) {
-     runKiDaemon(); // trigger immediately
-  }
-  return isKiAutoMode;
-});
-
-/* ════════════════════════════════════════════════════════════════
    SYSTEM TRAY (Menu Bar)
    ════════════════════════════════════════════════════════════════ */
 
@@ -2998,7 +2937,7 @@ if (!isDev) {
   });
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   debugLog('app.whenReady() triggered');
 
   // ─── Cimiento Fase 0: estructura base + migración de keys a Keychain + config.json ───
@@ -3009,7 +2948,7 @@ app.whenReady().then(() => {
     if (app.isPackaged && AG_BASE.startsWith(process.resourcesPath)) {
       throw new Error('AG_BASE apunta dentro del bundle — abortando por seguridad');
     }
-    const mig = secureStore.migrateFromApisJson();
+    const mig = await secureStore.migrateFromApisJson();
     debugLog(`secure-store: enc=${mig.available} migradas=${mig.migrated} omitidas=${mig.skipped}`);
     configStore.ensureConfig();
   } catch (e) { debugLog(`Fase0 init error: ${e.message}`); }
