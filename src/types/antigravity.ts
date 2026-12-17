@@ -156,6 +156,11 @@ export interface AntigravityAPI {
   saveApi: (api: ApiConfig) => Promise<{ exito: boolean; mensaje: string }>;
   deleteApi: (apiId: string) => Promise<{ exito: boolean; mensaje: string }>;
   syncApis: () => Promise<ApiConfig[]>;
+  saveSecret: (payload: { id: string; name: string; key: string }) => Promise<{
+    ok: boolean; id?: string; nombre?: string; mask?: string;
+    estado?: 'nueva' | 'sustituida' | 'ya-estaba' | 'aparte'; error?: string;
+  }>;
+  copySecret: (id: string) => Promise<{ ok: boolean }>;
   // Mantenimiento profundo
   getMaintenanceInfo: () => Promise<MaintenanceInfo>;
   listExtensions: () => Promise<{ total: number; esenciales: number; innecesarias: number; extensiones: { id: string; version: string; esencial: boolean; tamaño: string; tamañoBytes: number }[] }>;

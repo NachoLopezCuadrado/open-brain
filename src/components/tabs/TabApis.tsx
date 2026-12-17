@@ -1,7 +1,7 @@
 /* eslint-disable */
 // @ts-nocheck
 import { useState } from 'react';
-import { Key, Plus, Trash2, RefreshCw, X, Edit3, DollarSign, Zap, Globe, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { Key, Plus, Trash2, RefreshCw, X, Edit3, DollarSign, Zap, Globe, AlertTriangle, CheckCircle2, Copy, Check } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const isElectron = typeof window !== "undefined" && !!window.antigravity;
@@ -90,6 +90,14 @@ function ApiForm({ api, onSave, onCancel }: { api: any; onSave: (a: any) => void
 
 // ── API Card ─────────────────────────────────────────────────────────────
 function ApiCard({ api, onEdit, onDelete }: { api: any; onEdit: () => void; onDelete: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const copyKey = async () => {
+    const r = await window.antigravity?.copySecret?.(api.id);
+    if (!r?.ok) return;
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
   // Determine display values based on API type or name
   const isTraffic = api.nombre?.includes('Data Impulse') || api.nombre?.includes('DataImpulse');
   const isGemini = api.nombre?.includes('Gemini') || api.nombre?.includes('Antigravity');
@@ -184,6 +192,12 @@ function ApiCard({ api, onEdit, onDelete }: { api: any; onEdit: () => void; onDe
           {api.hasKey ? (api.keyMask || '••••') : 'NO_KEY'}
         </div>
         <div className="flex gap-1 shrink-0">
+          {api.hasKey && (
+            <button onClick={copyKey} title="Copiar la clave" aria-label={`Copiar la clave de ${api.nombre}`}
+              className={`p-1 transition-colors ${copied ? 'text-emerald-400' : 'text-slate-500 hover:text-cyan-400'}`}>
+              {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+            </button>
+          )}
           <button onClick={onEdit}
             className="p-1 text-slate-500 hover:text-pink-400 transition-colors">
             <Edit3 className="w-3 h-3" />

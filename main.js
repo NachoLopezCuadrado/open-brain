@@ -1,6 +1,7 @@
-import { app, BrowserWindow, Menu, ipcMain, shell, nativeImage, Tray, Notification, dialog } from 'electron';
+import { app, BrowserWindow, Menu, ipcMain, shell, nativeImage, Tray, Notification, dialog, clipboard } from 'electron';
 import * as secureStore from './main/secure-store.mjs';
 import * as configStore from './main/config-store.mjs';
+import { guardarCredencial } from './main/guardar-credencial.mjs';
 import * as openrouter from './lib/openrouter-chat.mjs';
 import * as kiStore from './lib/ki-store.mjs';
 import * as ragOrchestrator from './lib/rag/orchestrator.mjs';
@@ -1591,7 +1592,8 @@ ipcMain.handle('ag:delete-api', async (_event, apiId) => {
   try {
     let apis = readApis();
     apis = apis.filter(a => a.id !== apiId);
-    writeApis(apis);
+    if (!writeApis(apis)) return { exito: false, mensaje: 'No se pudo escribir apis.json' };
+    secureStore.deleteSecret(apiId); // sin esto la clave seguía cifrada en secrets.enc
     return { exito: true, mensaje: 'API eliminada' };
   } catch (err) { return { exito: false, mensaje: err.message }; }
 });
@@ -1676,9 +1678,24 @@ ipcMain.handle('ag:set-api-key', async (_e, payload) => {
   try {
     const apis = readApis();
     const a = apis.find(x => x.id === id);
-    if (a) { a.apiKey = ''; a.hasKey = true; a.keyMask = secureStore.maskString(key); writeApis(apis); }
+    // No se toca apiKey: setSecretAsync ya la ha publicado para las demás apps locales.
+    if (ok && a) { a.hasKey = true; a.keyMask = secureStore.maskString(key); writeApis(apis); }
   } catch { /* best-effort */ }
   return { ok, mask: secureStore.maskString(key) };
+});
+
+// Credencial pegada en el chat. Ni la clave ni el mensaje original se registran en el log.
+ipcMain.handle('ag:save-secret', async (_e, payload) => {
+  try { return await guardarCredencial(payload, { store: secureStore, leerApis: readApis, escribirApis: writeApis }); }
+  catch (err) { console.error('[Claves] Error al guardar:', err?.code || err?.name); return { ok: false, error: 'INTERNAL' }; }
+});
+
+// Copia una clave al portapapeles bajo click explícito. El valor no pasa por el renderer.
+ipcMain.handle('ag:copy-secret', (_e, id) => {
+  const key = typeof id === 'string' ? secureStore.getSecret(id) : null;
+  if (!key) return { ok: false };
+  clipboard.writeText(key);
+  return { ok: true };
 });
 
 ipcMain.handle('ag:has-api-key', (_e, id) => ({ has: secureStore.hasSecret(id), mask: secureStore.maskOf(id) }));

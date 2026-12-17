@@ -35,7 +35,8 @@
     "ki:reconcile": "node scripts/ki-reconcile.mjs --dry-run",
     "ki:reconcile:apply": "node scripts/ki-reconcile.mjs --apply",
     "smoke:sandbox": "electron scripts/smoke-preload-sandbox.cjs",
-    "smoke:secure-store": "electron scripts/smoke-secure-store.cjs"
+    "smoke:secure-store": "electron scripts/smoke-secure-store.cjs",
+    "smoke:chat-clave": "electron scripts/smoke-chat-clave.cjs"
   },
   "build": {
     "appId": "com.openbrain.app",

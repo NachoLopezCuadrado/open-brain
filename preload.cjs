@@ -51,6 +51,8 @@ contextBridge.exposeInMainWorld('antigravity', {
   hasApiKey: (id) => ipcRenderer.invoke('ag:has-api-key', id),
   // Guarda una credencial detectada en el chat (se cifra en el proceso main).
   saveSecret: (payload) => ipcRenderer.invoke('ag:save-secret', payload),
+  // Copia una clave al portapapeles desde el proceso main (el renderer no la ve).
+  copySecret: (id) => ipcRenderer.invoke('ag:copy-secret', id),
 
   // ═══════════ CHAT LLM (OpenRouter streaming) ═══════════
   chatStreamStart: (payload) => ipcRenderer.send('ag:chat-stream-start', payload),

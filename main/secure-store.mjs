@@ -62,6 +62,7 @@ export async function setSecretAsync(id, plain) {
   if (!isEncryptionAvailable()) return false;
   const valor = plain.trim();
   if (!HAY_ASYNC) return setSecret(id, valor);
+  const previo = _claro.get(id);
   _claro.set(id, valor);
   const tarea = _cola.then(async () => {
     const cifrado = (await safeStorage.encryptStringAsync(valor)).toString('base64');
@@ -71,7 +72,11 @@ export async function setSecretAsync(id, plain) {
     publishToApisJson(id, valor);
     return true;
   });
-  _cola = tarea.catch(() => false);
+  _cola = tarea.catch(() => {
+    // No llegó al disco: en memoria vuelve a quedar la que había.
+    if (_claro.get(id) === valor) { if (previo === undefined) _claro.delete(id); else _claro.set(id, previo); }
+    return false;
+  });
   return _cola;
 }
 

@@ -193,7 +193,7 @@ export function TabBrainChat({ ctx }: any) {
       // El texto original NO se conserva. Enmascarar por lista nunca puede ser
       // completo (los formatos de clave son ilimitados), así que se sustituye
       // el mensaje entero por un marcador: es la única garantía real.
-      const placeholder = `🔐 [credencial de ${secret.provider} · ${secret.masked} — enviada a guardar]`;
+      const placeholder = `🔐 [credencial de ${secret.provider} · ${secret.masked} ]`;
       let reply: string;
       try {
         const res = await window.antigravity.saveSecret({
@@ -201,18 +201,25 @@ export function TabBrainChat({ ctx }: any) {
         });
         if (res?.ok) {
           reply =
-            `🔐 Clave de **${secret.provider}** guardada y cifrada con el Keychain del sistema (\`${res.mask}\`).\n\n` +
-            `No ha salido de tu máquina: ni se ha enviado al modelo ni se ha guardado el texto original. ` +
-            `Puedes verla o borrarla en la pestaña **APIs**.` +
+            (res.estado === "ya-estaba"
+              ? `🔐 Esa clave ya la tenías guardada como **${res.nombre}** (\`${res.mask}\`).\n\n`
+              : `🔐 Clave guardada como **${res.nombre}** y cifrada con el Keychain del sistema (\`${res.mask}\`).` +
+                (res.estado === "sustituida" ? ` Sustituye a la que había.` : "") +
+                (res.estado === "aparte" ? ` Ya tenías otra de ${secret.provider}: no la he tocado.` : "") + `\n\n`) +
+            `No se ha enviado al modelo ni se conserva el texto original. ` +
+            `Puedes copiarla o borrarla en la pestaña **APIs**.` +
             (res.id === "openrouter" ? `\n\nAdemás, el chat ya puede usarla como su clave de OpenRouter.` : "");
-          ctx?.refreshAll?.();
+          ctx?.refreshServersApis?.(); // refreshAll solo recarga los KIs: la clave no salía en APIs
           if (res.id === "openrouter") loadCfg();
         } else if (res?.error === "NO_ENCRYPTION") {
+          setInput(raw);
           reply = `⚠ No puedo cifrar la clave: el Keychain del sistema no está disponible. No la he guardado (prefiero eso a dejarla en claro).`;
         } else {
+          setInput(raw); // sin esto, un fallo hacía perder la clave pegada
           reply = `⚠ No he podido guardar la clave (${res?.error || "error desconocido"}). No se ha enviado a ningún sitio; inténtalo desde la pestaña **APIs**.`;
         }
       } catch (e: any) {
+        setInput(raw);
         reply = `⚠ Error al guardar la clave: ${e?.message || e}. No se ha enviado a ningún sitio.`;
       }
       setSavingSecret(false);
