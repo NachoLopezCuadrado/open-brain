@@ -148,7 +148,7 @@ npm run build     # tsc -b (typecheck) + vite
 Requisitos: **Node 20+**, macOS Apple Silicon (para el `.dmg`; el core corre en cualquier plataforma Electron).
 
 ```bash
-git clone https://github.com/KrilinZ/open-brain.git
+git clone https://github.com/NachoLopezCuadrado/open-brain.git
 cd open-brain
 npm install
 
@@ -213,7 +213,7 @@ Todas las fases del roadmap están hechas y verificadas:
 
 ## 📄 Licencia
 
-MIT © Nacho López ([KrilinZ](https://github.com/KrilinZ))
+MIT © [Nacho López Cuadrado](https://github.com/NachoLopezCuadrado)
 
 <div align="center">
 <br/>
