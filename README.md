@@ -219,3 +219,8 @@ MIT © [Nacho López Cuadrado](https://github.com/NachoLopezCuadrado)
 <br/>
 <sub>Construido con obsesión por la privacidad y el conocimiento que no se pierde. 🧠</sub>
 </div>
+
+
+---
+
+⭐ **¿Te ha servido?** Dale una estrella al repo y [sigue a @NachoLopezCuadrado](https://github.com/NachoLopezCuadrado) en GitHub para ver las nuevas versiones y herramientas en tu feed.
